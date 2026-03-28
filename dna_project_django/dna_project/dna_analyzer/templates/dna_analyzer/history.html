@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Historique — ADN Analyzer</title>
+{% load static %}
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'dna_analyzer/css/style.css' %}">
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="tag">Historique</div>
+    <h1>Analyses <span>Précédentes</span></h1>
+    <a href="{% url 'dna_analyzer:index' %}" class="history-link">← Retour à l'analyseur</a>
+  </header>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-dot" style="background:var(--accent)"></div>
+      <h3>{{ analyses|length }} analyse(s) enregistrée(s)</h3>
+    </div>
+    {% if analyses %}
+    <table class="orf-table">
+      <thead>
+        <tr>
+          <th>#</th><th>Séquence (extrait)</th><th>Longueur</th>
+          <th>ORFs</th><th>%GC</th><th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in analyses %}
+        <tr>
+          <td>{{ a.pk }}</td>
+          <td style="font-size:11px;color:var(--accent);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ a.sequence_snippet }}</td>
+          <td>{{ a.seq_length }} nt</td>
+          <td>{{ a.orf_count }}</td>
+          <td>{{ a.gc_content }}%</td>
+          <td style="color:var(--muted);font-size:11px;">{{ a.created_at|date:"d/m/Y H:i" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">Aucune analyse enregistrée pour le moment.</div>
+    {% endif %}
+  </div>
+</div>
+</body>
+</html>

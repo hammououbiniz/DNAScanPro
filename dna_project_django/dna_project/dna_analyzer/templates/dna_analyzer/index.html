@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ADN Analyzer — Bio-Informatique & IA Médicale</title>
+{% load static %}
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'dna_analyzer/css/style.css' %}">
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="tag">Bio-Informatique & IA Médicale</div>
+    <h1>ADN <span>Analyzer</span></h1>
+    <p>Analyse ORF · Promoteurs · Terminateurs · Shine-Dalgarno</p>
+    <a href="{% url 'dna_analyzer:history' %}" class="history-link">📋 Historique</a>
+  </header>
+
+  <div class="input-card">
+    <label>Séquence ADN (5'→3')</label>
+    <textarea id="seqInput" placeholder="Entrez votre séquence ADN ici (ATGC uniquement)..."></textarea>
+    <div class="btn-row">
+      <button class="btn-primary" onclick="runAnalysis()">▶ ANALYSER</button>
+      <button class="btn-secondary" onclick="loadExample()">CHARGER EXEMPLE</button>
+      <button class="btn-secondary" onclick="clearAll()">EFFACER</button>
+    </div>
+    <div id="error-box" class="error-box" style="display:none;"></div>
+    <div id="loading" class="loading" style="display:none;">
+      <div class="spinner"></div>
+      <span>Analyse en cours...</span>
+    </div>
+  </div>
+
+  <div id="results" style="display:none;">
+    <!-- Stats summary -->
+    <div class="stats-grid" id="global-stats"></div>
+
+    <div class="tabs">
+      <div class="tab active" onclick="showTab('tab-orf')">1 — ORF</div>
+      <div class="tab" onclick="showTab('tab-coding')">2 — ORF Codant</div>
+      <div class="tab" onclick="showTab('tab-promoteur')">3.1 — Promoteur</div>
+      <div class="tab" onclick="showTab('tab-term')">3.2 — Terminateur</div>
+      <div class="tab" onclick="showTab('tab-sd')">3.3 — Shine-Dalgarno</div>
+    </div>
+
+    <!-- TAB 1: ORFs -->
+    <div class="panel active" id="tab-orf">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--accent)"></div>
+          <h3>Tous les ORFs détectés — 6 cadres de lecture</h3>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="orf-table">
+            <thead><tr>
+              <th>Cadre</th><th>Brin</th><th>Début</th><th>Fin</th>
+              <th>Longueur (nt)</th><th>Longueur (aa)</th><th>Masse (kDa)</th><th>Score</th>
+            </tr></thead>
+            <tbody id="orf-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--accent3)"></div>
+          <h3>Visualisation de la séquence (brin sens 5'→3')</h3>
+        </div>
+        <div class="seq-display" id="seq-viz"></div>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(0,245,196,0.7)"></div>Start ATG</div>
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(255,107,53,0.7)"></div>Codon Stop</div>
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(0,245,196,0.2)"></div>Région ORF</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: Coding ORF -->
+    <div class="panel" id="tab-coding">
+      <div class="card" id="best-orf-card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--accent)"></div>
+          <h3>ORF potentiellement codant pour une protéine</h3>
+          <span class="badge">MEILLEUR ORF ⭐</span>
+        </div>
+        <div id="best-orf-info"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--accent3)"></div>
+          <h3>Traduction en séquence protéique</h3>
+        </div>
+        <div class="protein-seq" id="protein-seq"></div>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:#51cf66"></div>Hydrophobe (A,V,L,I,P,F,W,M,G)</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#339af0"></div>Polaire (S,T,C,Y,N,Q)</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#ff6b6b"></div>Chargé (D,E,K,R,H)</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--accent2)"></div>STOP (*)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3.1: Promoteurs -->
+    <div class="panel" id="tab-promoteur">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--accent4)"></div>
+          <h3>Promoteurs consensus — Box -35 (TTGACA) & Box -10 (TATAAT)</h3>
+        </div>
+        <div class="info-box">
+          <strong>Règle biologique :</strong> La Box -35 (TTGACA) est séparée de la Box -10 (TATAAT)
+          par un espaceur de 15-19 pb (optimal : 16-18 pb). Tolérance de 2 mismatches par box.
+        </div>
+        <div id="promoter-results" style="margin-top:16px;"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3.2: Terminateurs -->
+    <div class="panel" id="tab-term">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:#339af0"></div>
+          <h3>Terminateurs Rho-indépendants — Palindrome + PolyT</h3>
+        </div>
+        <div class="info-box">
+          <strong>Règle biologique :</strong> Structure tige-boucle (palindrome inversé) suivie
+          d'une séquence polyT (≥4 T). Tige ≥4 pb, boucle 3-8 nt, ≤2 mésappariements dans la tige.
+        </div>
+        <div id="term-results" style="margin-top:16px;"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3.3: SD -->
+    <div class="panel" id="tab-sd">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--accent2)"></div>
+          <h3>Sites Shine-Dalgarno — Fixation du ribosome</h3>
+        </div>
+        <div class="info-box">
+          <strong>Règle biologique :</strong> Séquence consensus AGGAGG (±1 mismatch) localisée
+          7-9 nucléotides en amont du codon d'initiation ATG. Complémentaire à l'ARNr 16S.
+        </div>
+        <div id="sd-results" style="margin-top:16px;"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const EXAMPLE_SEQ = "{{ example_seq }}";
+  const CSRF_TOKEN = "{{ csrf_token }}";
+</script>
+<script src="{% static 'dna_analyzer/js/analyzer.js' %}"></script>
+</body>
+</html>
